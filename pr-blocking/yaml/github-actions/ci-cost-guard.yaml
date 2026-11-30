@@ -16,13 +16,21 @@ rules:
         - ".github/workflows/*.yaml"
         - "**/.github/workflows/*.yml"
         - "**/.github/workflows/*.yaml"
+    # As regex aceitam o valor entre aspas simples ou duplas e o label em qualquer caixa
+    # (macOS-14 = macos-14). Expressao dinamica: so ${{ matrix.<chave> }} sozinho passa (os
+    # valores da matrix sao conferidos abaixo); prefixo, sufixo ou outro contexto e acusado.
+    # Formas cobertas (escalar, lista flow e bloco, runs-on em mapa com group/labels, matrix
+    # direta, include e exclude) em ci/fixtures/ci-cost-guard.test.yaml. Fora do alcance
+    # estatico: alias/ancora YAML, escalar em bloco (>-, |-), tag !!str, escape \x2d em aspas
+    # duplas, matrix montada por fromJSON(), label nu (windows, macos) como valor de matrix e
+    # chave de item chamada exclude com valor lista. matrix['os'] e acusado (use matrix.os).
     pattern-either:
       - patterns:
           - pattern: |
               runs-on: $RUNNER
           - metavariable-regex:
               metavariable: $RUNNER
-              regex: '^((macos|windows)(-.+)?|\$\{\{(?!\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}).*\}\})$'
+              regex: '(?i)^["'']?((macos|windows)(-.+)?|(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*)["'']?$'
       - patterns:
           - pattern: |
               runs-on:
@@ -31,7 +39,33 @@ rules:
                 - ...
           - metavariable-regex:
               metavariable: $RUNNER
-              regex: '^((macos|windows)(-.+)?|\$\{\{(?!\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}).*\}\})$'
+              regex: '(?i)^["'']?((macos|windows)(-.+)?|(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*)["'']?$'
+      # runs-on em mapa (runners maiores: group + labels): os labels valem como os da lista.
+      - patterns:
+          - pattern-inside: |
+              runs-on:
+                ...
+          - pattern-either:
+              - pattern: |
+                  labels: $RUNNER
+              - pattern: |
+                  labels:
+                    - ...
+                    - $RUNNER
+                    - ...
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?((macos|windows)(-.+)?|(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*)["'']?$'
+      # group dinamico no runs-on em mapa escolhe o grupo de runners em tempo de execucao.
+      - patterns:
+          - pattern-inside: |
+              runs-on:
+                ...
+          - pattern: |
+              group: $RUNNER
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*$'
       # Valores da matrix, inclusive matrix.include. O pattern-inside so delimita o trecho (o no
       # matrix: inteiro); o ... dele nao limita a profundidade da busca. Dentro desse trecho,
       # $KEY: $RUNNER e $KEY: [..., $RUNNER, ...] casam qualquer par chave-valor em qualquer
@@ -39,10 +73,15 @@ rules:
       # com a chave do runner em qualquer posicao), listas e mapas aninhados nos itens. Por isso
       # o include e acusado sem padrao proprio. Casos bad_matrix_include_* e
       # good_matrix_include_ubuntu em ci/fixtures/ci-cost-guard.test.yaml.
+      # matrix.exclude so tira combinacoes e nao poe runner no job: a lista do exclude fica de
+      # fora. O [...] prende a exclusao a uma chave exclude cujo valor e lista; um job ou uma
+      # chave de objeto chamada exclude (valor mapa) segue conferida.
       - patterns:
           - pattern-inside: |
               matrix:
                 ...
+          - pattern-not-inside: |
+              exclude: [...]
           - pattern-either:
               - pattern: |
                   $KEY: $RUNNER
@@ -53,7 +92,7 @@ rules:
                     - ...
           - metavariable-regex:
               metavariable: $RUNNER
-              regex: ^(macos|windows)-(latest|\d+)([-.a-z0-9]*)?$
+              regex: '(?i)^["'']?(macos|windows)-(latest|\d+)([-.a-z0-9]*)?["'']?$'
 
   - id: seazone-gha-missing-job-timeout
     message: >-
@@ -124,7 +163,7 @@ rules:
           uses: $ACTION
       - metavariable-regex:
           metavariable: $ACTION
-          regex: ^actions/upload-artifact(@.*)?$
+          regex: '(?i)^["'']?actions/upload-artifact(/merge)?(@[^"'']*)?["'']?$'
 
   - id: seazone-gha-artifact-excessive-retention
     message: >-
@@ -155,7 +194,7 @@ rules:
           retention-days: $DAYS
       - metavariable-regex:
           metavariable: $ACTION
-          regex: ^actions/upload-artifact(@.*)?$
+          regex: '(?i)^["'']?actions/upload-artifact(/merge)?(@[^"'']*)?["'']?$'
       - metavariable-regex:
           metavariable: $DAYS
-          regex: '^(?!"?0*[123]"?$).*$'
+          regex: '^(?!["'']?0*[123]["'']?$).*$'
