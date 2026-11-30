@@ -1,20 +1,22 @@
 # Fixtures de referencia para ci-cost-guard.yaml (mantido fora de pr-blocking/ para nao ser lido como regra pelo Opengrep).
+# Teste: copie a regra e este arquivo para uma pasta como ci-cost-guard.yaml e ci-cost-guard.test.yaml
+# e rode `opengrep test <pasta>`. Cada anotacao vale para a linha logo abaixo dela, onde o achado cai.
 name: ci-cost-guard-fixture
 
 on:
   pull_request:
 
 jobs:
-  # ruleid: seazone-gha-disallowed-expensive-runner
   # ruleid: seazone-gha-missing-job-timeout
   bad_macos_no_timeout:
+    # ruleid: seazone-gha-disallowed-expensive-runner
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
-  # ruleid: seazone-gha-disallowed-expensive-runner
   bad_windows_list:
     timeout-minutes: 10
+    # ruleid: seazone-gha-disallowed-expensive-runner
     runs-on: [self-hosted, windows-2022]
     steps:
       - uses: actions/checkout@v4
@@ -48,9 +50,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-  # ruleid: seazone-gha-disallowed-expensive-runner
   bad_dynamic_runner:
     timeout-minutes: 15
+    # ruleid: seazone-gha-disallowed-expensive-runner
     runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -59,8 +61,8 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      # ruleid: seazone-gha-artifact-missing-retention
       - name: Upload sem retention
+        # ruleid: seazone-gha-artifact-missing-retention
         uses: actions/upload-artifact@v4
         with:
           name: build-a
@@ -91,6 +93,48 @@ jobs:
           path: dist/
           retention-days: 3
 
-  # ok: seazone-gha-missing-job-timeout (reusable workflow caller nao aceita timeout-minutes)
+  # reusable workflow caller nao aceita timeout-minutes.
+  # ok: seazone-gha-missing-job-timeout
   reusable_caller:
     uses: seazone-tech/.github/.github/workflows/sast.yml@main
+
+  # timeout-minutes fora do nivel do job nao conta como timeout do job (critico do Alfred no PR #21).
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_timeout_only_in_step:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+        timeout-minutes: 5
+
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_timeout_only_in_with:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: some/action@v1
+        with:
+          timeout-minutes: 5
+
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_timeout_only_in_strategy:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20]
+      timeout-minutes: 5
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-missing-job-timeout
+  good_timeout_in_job_after_steps:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+        timeout-minutes: 2
+    timeout-minutes: 10
+
+  # $JOB e so chave direta de jobs: o with: com input runs-on nao e job.
+  reusable_caller_with_runs_on_input:
+    uses: seazone-tech/.github/.github/workflows/sast.yml@main
+    # ok: seazone-gha-missing-job-timeout
+    with:
+      runs-on: ubuntu-latest

@@ -62,9 +62,16 @@ rules:
         - ".github/workflows/*.yaml"
         - "**/.github/workflows/*.yml"
         - "**/.github/workflows/*.yaml"
+    # $JOB fica ancorado numa chave direta de jobs: (o pattern-inside abaixo). Sem a ancora,
+    # $JOB casava chave aninhada que tem runs-on, como o with: de um reusable workflow com
+    # input runs-on. No mapeamento YAML do Opengrep, o `...` casa so chaves do mesmo nivel:
+    # timeout-minutes em step, with:, strategy:, env:, container: ou services: nao conta como
+    # timeout do job e o job e acusado (casos em ci/fixtures/ci-cost-guard.test.yaml).
     patterns:
       - pattern-inside: |
           jobs:
+            ...
+            $JOB: $BODY
             ...
       - pattern: |
           $JOB:
