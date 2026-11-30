@@ -32,6 +32,13 @@ rules:
           - metavariable-regex:
               metavariable: $RUNNER
               regex: '^((macos|windows)(-.+)?|\$\{\{(?!\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}).*\}\})$'
+      # Valores da matrix, inclusive matrix.include. O pattern-inside so delimita o trecho (o no
+      # matrix: inteiro); o ... dele nao limita a profundidade da busca. Dentro desse trecho,
+      # $KEY: $RUNNER e $KEY: [..., $RUNNER, ...] casam qualquer par chave-valor em qualquer
+      # profundidade (Opengrep 1.25.0, yaml): chaves diretas, itens de include (em bloco ou flow,
+      # com a chave do runner em qualquer posicao), listas e mapas aninhados nos itens. Por isso
+      # o include e acusado sem padrao proprio. Casos bad_matrix_include_* e
+      # good_matrix_include_ubuntu em ci/fixtures/ci-cost-guard.test.yaml.
       - patterns:
           - pattern-inside: |
               matrix:

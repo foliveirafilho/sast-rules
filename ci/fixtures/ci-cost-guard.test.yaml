@@ -31,6 +31,72 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+  # matrix.include tambem e valor da matrix (critico do Alfred no PR #21, L38).
+  bad_matrix_include_macos:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: [18, 20]
+        include:
+          - node: 22
+            # ruleid: seazone-gha-disallowed-expensive-runner
+            os: macos-14
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_include_flow_windows:
+    timeout-minutes: 15
+    strategy:
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      matrix: { include: [{ os: windows-2022, node: 20 }] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_include_list_and_nested:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          # ruleid: seazone-gha-disallowed-expensive-runner
+          - runner: [self-hosted, windows-2022]
+            node: 20
+          - cfg:
+              # ruleid: seazone-gha-disallowed-expensive-runner
+              os: macos-14
+            node: 22
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_include_after_exclude:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: [18, 20]
+        exclude:
+          - node: 18
+        include:
+          - node: 22
+            # ruleid: seazone-gha-disallowed-expensive-runner
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  good_matrix_include_ubuntu:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          # ok: seazone-gha-disallowed-expensive-runner
+          - os: ubuntu-latest
+            node: 20
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
   good_cross_compile_target:
     timeout-minutes: 15
     strategy:
