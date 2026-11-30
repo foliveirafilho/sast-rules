@@ -1,0 +1,200 @@
+rules:
+  - id: seazone-gha-disallowed-expensive-runner
+    message: >-
+      Runners macos-* e windows-* no GitHub-hosted tem multiplicador de custo alto (ate 10x)
+      e estao bloqueados por politica FinOps na org seazone-tech. Expressoes dinamicas fora
+      de matrix.* (${{ inputs.* }}, ${{ vars.* }}) tambem sao bloqueadas porque contornam a
+      verificacao estatica. Use um runner Linux da org (ubuntu-latest ou [self-hosted, linux,
+      x64, seazone-aws]) ou solicite inclusao em ci/expensive-runner-allowlist.txt (validado
+      neste repo e aplicado pelo workflow central seazone-tech/.github/.github/workflows/sast.yml).
+    severity: ERROR
+    languages:
+      - yaml
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    # As regex aceitam o valor entre aspas simples ou duplas e o label em qualquer caixa
+    # (macOS-14 = macos-14). Expressao dinamica: so ${{ matrix.<chave> }} sozinho passa (os
+    # valores da matrix sao conferidos abaixo); prefixo, sufixo ou outro contexto e acusado.
+    # Formas cobertas (escalar, lista flow e bloco, runs-on em mapa com group/labels, matrix
+    # direta, include e exclude) em ci/fixtures/ci-cost-guard.test.yaml. Fora do alcance
+    # estatico: alias/ancora YAML, escalar em bloco (>-, |-), tag !!str, escape \x2d em aspas
+    # duplas, matrix montada por fromJSON(), label nu (windows, macos) como valor de matrix e
+    # chave de item chamada exclude com valor lista. matrix['os'] e acusado (use matrix.os).
+    pattern-either:
+      - patterns:
+          - pattern: |
+              runs-on: $RUNNER
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?((macos|windows)(-.+)?|(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*)["'']?$'
+      - patterns:
+          - pattern: |
+              runs-on:
+                - ...
+                - $RUNNER
+                - ...
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?((macos|windows)(-.+)?|(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*)["'']?$'
+      # runs-on em mapa (runners maiores: group + labels): os labels valem como os da lista.
+      - patterns:
+          - pattern-inside: |
+              runs-on:
+                ...
+          - pattern-either:
+              - pattern: |
+                  labels: $RUNNER
+              - pattern: |
+                  labels:
+                    - ...
+                    - $RUNNER
+                    - ...
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?((macos|windows)(-.+)?|(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*)["'']?$'
+      # group dinamico no runs-on em mapa escolhe o grupo de runners em tempo de execucao.
+      - patterns:
+          - pattern-inside: |
+              runs-on:
+                ...
+          - pattern: |
+              group: $RUNNER
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?(?!\$\{\{\s*matrix\.[A-Za-z0-9_.-]+\s*\}\}["'']?$)[^\s:,\[\]{}"'']*\$\{\{.*$'
+      # Valores da matrix, inclusive matrix.include. O pattern-inside so delimita o trecho (o no
+      # matrix: inteiro); o ... dele nao limita a profundidade da busca. Dentro desse trecho,
+      # $KEY: $RUNNER e $KEY: [..., $RUNNER, ...] casam qualquer par chave-valor em qualquer
+      # profundidade (Opengrep 1.25.0, yaml): chaves diretas, itens de include (em bloco ou flow,
+      # com a chave do runner em qualquer posicao), listas e mapas aninhados nos itens. Por isso
+      # o include e acusado sem padrao proprio. Casos bad_matrix_include_* e
+      # good_matrix_include_ubuntu em ci/fixtures/ci-cost-guard.test.yaml.
+      # matrix.exclude so tira combinacoes e nao poe runner no job: a lista do exclude fica de
+      # fora. O [...] prende a exclusao a uma chave exclude cujo valor e lista; um job ou uma
+      # chave de objeto chamada exclude (valor mapa) segue conferida.
+      - patterns:
+          - pattern-inside: |
+              matrix:
+                ...
+          - pattern-not-inside: |
+              exclude: [...]
+          - pattern-either:
+              - pattern: |
+                  $KEY: $RUNNER
+              - pattern: |
+                  $KEY:
+                    - ...
+                    - $RUNNER
+                    - ...
+          - metavariable-regex:
+              metavariable: $RUNNER
+              regex: '(?i)^["'']?(macos|windows)-(latest|\d+)([-.a-z0-9]*)?["'']?$'
+
+  - id: seazone-gha-missing-job-timeout
+    message: >-
+      Todo job com runs-on em workflow do GitHub Actions deve definir timeout-minutes explicito
+      para evitar jobs travados consumindo ate 360 minutos (default do GitHub). Defina
+      timeout-minutes (ex.: timeout-minutes: 15) no job $JOB.
+    severity: ERROR
+    languages:
+      - yaml
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    # $JOB fica ancorado numa chave direta de jobs: (o pattern-inside abaixo). Sem a ancora,
+    # $JOB casava chave aninhada que tem runs-on, como o with: de um reusable workflow com
+    # input runs-on. No mapeamento YAML do Opengrep, o `...` casa so chaves do mesmo nivel:
+    # timeout-minutes em step, with:, strategy:, env:, container: ou services: nao conta como
+    # timeout do job e o job e acusado (casos em ci/fixtures/ci-cost-guard.test.yaml).
+    patterns:
+      - pattern-inside: |
+          jobs:
+            ...
+            $JOB: $BODY
+            ...
+      - pattern: |
+          $JOB:
+            ...
+            runs-on: $RUNNER
+            ...
+      - pattern-not: |
+          $JOB:
+            ...
+            timeout-minutes: $TIMEOUT
+            ...
+      - focus-metavariable: $JOB
+
+  - id: seazone-gha-artifact-missing-retention
+    message: >-
+      Todo step com actions/upload-artifact deve definir retention-days explicitamente
+      (maximo 3 dias) para evitar acumulo silencioso de storage pago (default do GitHub e
+      90 dias). Adicione retention-days: 3 (ou menor) no bloco with:.
+    severity: ERROR
+    languages:
+      - yaml
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    patterns:
+      - pattern-inside: |
+          steps:
+            ...
+      - pattern-inside: |
+          uses: $ACTION
+          ...
+      - pattern-not-inside: |
+          uses: $ACTION
+          ...
+          with:
+            ...
+            retention-days: $DAYS
+            ...
+      - pattern: |
+          uses: $ACTION
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: '(?i)^["'']?actions/upload-artifact(/merge)?(@[^"'']*)?["'']?$'
+
+  - id: seazone-gha-artifact-excessive-retention
+    message: >-
+      retention-days ($DAYS) em actions/upload-artifact precisa ser inteiro literal 1, 2 ou 3
+      conforme politica de storage da org seazone-tech (valores maiores, zero ou expressoes
+      dinamicas como ${{ vars.* }} sao bloqueados). Ajuste para retention-days: 3 (ou menor).
+    severity: ERROR
+    languages:
+      - yaml
+    paths:
+      include:
+        - ".github/workflows/*.yml"
+        - ".github/workflows/*.yaml"
+        - "**/.github/workflows/*.yml"
+        - "**/.github/workflows/*.yaml"
+    patterns:
+      - pattern-inside: |
+          steps:
+            ...
+      - pattern-inside: |
+          uses: $ACTION
+          ...
+          with:
+            ...
+            retention-days: $DAYS
+            ...
+      - pattern: |
+          retention-days: $DAYS
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: '(?i)^["'']?actions/upload-artifact(/merge)?(@[^"'']*)?["'']?$'
+      - metavariable-regex:
+          metavariable: $DAYS
+          regex: '^(?!["'']?0*[123]["'']?$).*$'

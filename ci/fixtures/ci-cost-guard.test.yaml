@@ -1,0 +1,961 @@
+# Fixtures de referencia para ci-cost-guard.yaml (mantido fora de pr-blocking/ para nao ser lido como regra pelo Opengrep).
+# Teste: copie a regra e este arquivo para uma pasta como ci-cost-guard.yaml e ci-cost-guard.test.yaml
+# e rode `opengrep test <pasta>`. Cada anotacao vale para a linha logo abaixo dela, onde o achado cai.
+name: ci-cost-guard-fixture
+
+on:
+  pull_request:
+
+jobs:
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_macos_no_timeout:
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_windows_list:
+    timeout-minutes: 10
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: [self-hosted, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_macos:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  # matrix.include tambem e valor da matrix (critico do Alfred no PR #21, L38).
+  bad_matrix_include_macos:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: [18, 20]
+        include:
+          - node: 22
+            # ruleid: seazone-gha-disallowed-expensive-runner
+            os: macos-14
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_include_flow_windows:
+    timeout-minutes: 15
+    strategy:
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      matrix: { include: [{ os: windows-2022, node: 20 }] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_include_list_and_nested:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          # ruleid: seazone-gha-disallowed-expensive-runner
+          - runner: [self-hosted, windows-2022]
+            node: 20
+          - cfg:
+              # ruleid: seazone-gha-disallowed-expensive-runner
+              os: macos-14
+            node: 22
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_matrix_include_after_exclude:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        node: [18, 20]
+        exclude:
+          - node: 18
+        include:
+          - node: 22
+            # ruleid: seazone-gha-disallowed-expensive-runner
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  good_matrix_include_ubuntu:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          # ok: seazone-gha-disallowed-expensive-runner
+          - os: ubuntu-latest
+            node: 20
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  good_cross_compile_target:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        target: [linux-x64, windows-x64, macos-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  good_matrix_ubuntu:
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_dynamic_runner:
+    timeout-minutes: 15
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+  bad_upload_artifacts:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload sem retention
+        # ruleid: seazone-gha-artifact-missing-retention
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-a
+          path: dist/
+
+      - name: Upload com retention excessivo
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build-b
+          path: dist/
+          # ruleid: seazone-gha-artifact-excessive-retention
+          retention-days: 30
+
+      - name: Upload com retention dinamico
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-dyn
+          path: dist/
+          # ruleid: seazone-gha-artifact-excessive-retention
+          retention-days: ${{ vars.RETENTION_DAYS }}
+
+      # ok: seazone-gha-artifact-missing-retention
+      # ok: seazone-gha-artifact-excessive-retention
+      - name: Upload conforme
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-c
+          path: dist/
+          retention-days: 3
+
+  # reusable workflow caller nao aceita timeout-minutes.
+  # ok: seazone-gha-missing-job-timeout
+  reusable_caller:
+    uses: seazone-tech/.github/.github/workflows/sast.yml@main
+
+  # timeout-minutes fora do nivel do job nao conta como timeout do job (critico do Alfred no PR #21).
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_timeout_only_in_step:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+        timeout-minutes: 5
+
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_timeout_only_in_with:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: some/action@v1
+        with:
+          timeout-minutes: 5
+
+  # ruleid: seazone-gha-missing-job-timeout
+  bad_timeout_only_in_strategy:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20]
+      timeout-minutes: 5
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-missing-job-timeout
+  good_timeout_in_job_after_steps:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+        timeout-minutes: 2
+    timeout-minutes: 10
+
+  # $JOB e so chave direta de jobs: o with: com input runs-on nao e job.
+  reusable_caller_with_runs_on_input:
+    uses: seazone-tech/.github/.github/workflows/sast.yml@main
+    # ok: seazone-gha-missing-job-timeout
+    with:
+      runs-on: ubuntu-latest
+
+  # ---- Formas de cada regra (varredura do PR #21): escalar x lista, flow x bloco, aspas,
+  # caixa, runs-on em mapa (group/labels), include. Uma forma por job; o nome diz a forma.
+
+  r02_escalar_aspas_duplas:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: "macos-14"
+    steps:
+      - run: echo
+
+  r03_escalar_aspas_simples:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: 'windows-2022'
+    steps:
+      - run: echo
+
+  r04_escalar_caixa_mista:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: macOS-14
+    steps:
+      - run: echo
+
+  r06_lista_flow_1item:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: [windows-latest]
+    steps:
+      - run: echo
+
+  r07_lista_flow_aspas:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: ["self-hosted", "macos-14"]
+    steps:
+      - run: echo
+
+  r08_lista_bloco:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on:
+      - self-hosted
+      - windows-2022
+    steps:
+      - run: echo
+
+  r09_lista_bloco_aspas:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on:
+      - 'macos-latest'
+    steps:
+      - run: echo
+
+  r10_group_labels_flow:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: { group: g, labels: [windows-2022] }
+    steps:
+      - run: echo
+
+  r11_group_labels_bloco_escalar:
+    timeout-minutes: 5
+    runs-on:
+      group: g
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      labels: macos-14
+    steps:
+      - run: echo
+
+  r12_group_labels_bloco_lista:
+    timeout-minutes: 5
+    runs-on:
+      group: g
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      labels:
+        - windows-latest
+    steps:
+      - run: echo
+
+  r13_expr_dinamica_lista_flow:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: [self-hosted, "${{ inputs.runner }}"]
+    steps:
+      - run: echo
+
+  r14_expr_dinamica_lista_bloco:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on:
+      - ${{ vars.RUNNER }}
+    steps:
+      - run: echo
+
+  r15_expr_dinamica_aspas:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: "${{ inputs.runner }}"
+    steps:
+      - run: echo
+
+  r17_matrix_bloco_lista:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os:
+          - ubuntu-latest
+          - windows-2022
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  r18_matrix_escalar:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  r19_matrix_aspas:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os: ["macos-14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  r20_matrix_include_aspas:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+            # ruleid: seazone-gha-disallowed-expensive-runner
+          - os: 'windows-2022'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  r21_matrix_flow_mapa:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    strategy: { matrix: { os: [macos-14] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  r22_matrix_caixa_mista:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os: [Windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  r26_ok_matrix_expr_aspas:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: "${{ matrix.os }}"
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  r27_ok_group_labels_ubuntu:
+    timeout-minutes: 5
+    runs-on:
+      group: g
+      labels: [ubuntu-latest]
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  r28_ok_group_so:
+    timeout-minutes: 5
+    runs-on:
+      group: larger
+    steps:
+      - run: echo
+
+  r29_group_labels_expr:
+    timeout-minutes: 5
+    runs-on:
+      group: g
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      labels: ${{ inputs.label }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  r30_ok_matrix_target_maiusculo:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        target: [Windows-x64, MacOS-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  r31_ok_ubuntu_aspas:
+    timeout-minutes: 5
+    runs-on: "ubuntu-latest"
+    steps:
+      - run: echo
+
+  u01_flow_step_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - { uses: actions/upload-artifact@v4, with: { name: a, path: d } }
+
+  u02_with_flow_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - uses: actions/upload-artifact@v4
+        with: { name: a, path: d }
+
+  u03_with_flow_retention_30:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact@v4
+        # ruleid: seazone-gha-artifact-excessive-retention
+        with: { name: a, path: d, retention-days: 30 }
+
+  u04_flow_step_retention_30:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-excessive-retention
+      - { uses: actions/upload-artifact@v4, with: { retention-days: 30 } }
+
+  u05_uses_aspas_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - uses: "actions/upload-artifact@v4"
+        with:
+          name: a
+
+  u06_retention_aspas_30:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          # ruleid: seazone-gha-artifact-excessive-retention
+          retention-days: '30'
+
+  # ok: seazone-gha-artifact-missing-retention
+  # ok: seazone-gha-artifact-excessive-retention
+  u07_ok_retention_aspas_3:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          retention-days: "3"
+
+  # ok: seazone-gha-artifact-missing-retention
+  # ok: seazone-gha-artifact-excessive-retention
+  u08_ok_with_flow_retention_2:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact@v4
+        with: { name: a, retention-days: 2 }
+
+  u09_sem_with:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - uses: actions/upload-artifact@v4
+
+  u10_name_antes_de_uses:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - with:
+          name: a
+        # ruleid: seazone-gha-artifact-missing-retention
+        uses: actions/upload-artifact@v4
+
+  u11_with_antes_de_uses_ret30:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - with:
+          # ruleid: seazone-gha-artifact-excessive-retention
+          retention-days: 30
+        uses: actions/upload-artifact@v4
+
+  # ok: seazone-gha-artifact-missing-retention
+  # ok: seazone-gha-artifact-excessive-retention
+  u12_ok_retention_aspas_simples_3:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          retention-days: '3'
+
+  u13_uses_aspas_simples_ret30:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: 'actions/upload-artifact@v4'
+        with:
+          # ruleid: seazone-gha-artifact-excessive-retention
+          retention-days: 30
+
+  # ok: seazone-gha-artifact-missing-retention
+  # ok: seazone-gha-artifact-excessive-retention
+  u14_ok_uses_aspas_ret3:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: "actions/upload-artifact@v4"
+        with:
+          retention-days: 3
+
+  # ok: seazone-gha-artifact-missing-retention
+  # ok: seazone-gha-artifact-excessive-retention
+  u15_ok_outra_action_aspas:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: "actions/upload-artifact-foo@v1"
+        with:
+          name: a
+
+  # ruleid: seazone-gha-missing-job-timeout
+  t01_job_flow_sem_timeout: { runs-on: ubuntu-latest, steps: [{ run: echo }] }
+
+  # ok: seazone-gha-missing-job-timeout
+  t02_job_flow_com_timeout: { runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{ run: echo }] }
+
+  # ok: seazone-gha-missing-job-timeout
+  t04_timeout_expr:
+    timeout-minutes: ${{ inputs.t }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+
+  # ruleid: seazone-gha-missing-job-timeout
+  t05_runs_on_lista_flow_sem_timeout:
+    runs-on: [self-hosted, linux]
+    steps:
+      - run: echo
+
+  # ruleid: seazone-gha-missing-job-timeout
+  t06_runs_on_lista_bloco_sem_timeout:
+    runs-on:
+      - self-hosted
+      - linux
+    steps:
+      - run: echo
+
+  # ruleid: seazone-gha-missing-job-timeout
+  t07_runs_on_group_sem_timeout:
+    runs-on:
+      group: g
+    steps:
+      - run: echo
+
+  # ruleid: seazone-gha-missing-job-timeout
+  "t08_runs_on_aspas_sem_timeout":
+    runs-on: "ubuntu-latest"
+    steps:
+      - run: echo
+
+  # ---- Formas da 2a varredura: chaves entre aspas, expressao com sufixo ou prefixo, group
+  # dinamico, upload-artifact/merge e matrix.exclude (so a lista do exclude fica de fora).
+
+  r36_chave_runs_on_entre_aspas:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    "runs-on": windows-latest
+    steps:
+      - run: echo
+
+  r37_lista_flow_multilinha_com_comentarios:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: [
+      self-hosted,  # pool da org
+      windows-2022  # label caro
+    ]
+    steps:
+      - run: echo
+
+  r38_expressao_com_sufixo:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: ${{ inputs.os }}-latest
+    steps:
+      - run: echo
+
+  r39_matrix_concatenada_no_runs_on:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        family: [ubuntu, macos]
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: ${{ matrix.family }}-latest
+    steps:
+      - run: echo
+
+  f04_prefixo_dinamico:
+    timeout-minutes: 5
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: runner-${{ inputs.size }}
+    steps:
+      - run: echo
+
+  r43_group_dinamico:
+    timeout-minutes: 5
+    runs-on:
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      group: ${{ inputs.group }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  r45_ok_label_self_hosted_com_windows_no_meio:
+    timeout-minutes: 5
+    runs-on: [self-hosted, linux, x64, cross-windows-msvc]
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  f01_ok_group_labels_matrix_flow:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        lab: [linux-large]
+    runs-on: { group: g, labels: ["${{ matrix.lab }}"] }
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  f02_ok_group_labels_matrix_bloco:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        lab: [linux-large]
+    runs-on:
+      group: g
+      labels: ${{ matrix.lab }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  f03_ok_matrix_com_comentario:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}  # runner da matrix
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  f05_ok_lista_flow_matrix:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [linux]
+    runs-on: [self-hosted, "${{ matrix.os }}", x64]
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  x01_b3_exclude_macos_qa:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-22.04]
+        node: [18, 20]
+        exclude:
+          - os: macos-latest
+            node: 18
+    steps:
+      - run: echo ok
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  exc_block_flowlist_ok:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        node: [18, 20]
+        exclude: [{ os: macos-14, node: 18 }]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  exc_flow_multiline_ok:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        node: [18, 20]
+        exclude: [
+          { node: 20, os: ubuntu-latest },
+          { node: 18, os: windows-2022 }
+        ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  exc_quoted_key_ok:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        node: [18, 20]
+        "exclude":
+          - os: macos-14
+            node: 18
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  exc_list_value_ok:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        runner: [[self-hosted, linux, x64, seazone-aws]]
+        node: [18, 20]
+        exclude:
+          - runner: [self-hosted, windows-2022]
+            node: 18
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-disallowed-expensive-runner
+  exc_nested_map_ok:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        cfg: [{ os: ubuntu-latest }]
+        node: [18, 20]
+        exclude:
+          - cfg: { os: macos-14 }
+            node: 18
+    runs-on: ${{ matrix.cfg.os }}
+    steps:
+      - run: echo
+
+  exc_first_then_direct_windows:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        exclude:
+          - os: windows-2022
+            node: 18
+        node: [18, 20]
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  exc_null_then_include_macos:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        exclude:
+        include:
+            # ruleid: seazone-gha-disallowed-expensive-runner
+          - os: macos-14
+            node: 20
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  flow_include_and_exclude:
+    timeout-minutes: 5
+    strategy:
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      matrix: { node: [18, 20], exclude: [{ node: 18 }], include: [{ node: 22, os: windows-latest }] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  flow_direct_and_exclude:
+    timeout-minutes: 5
+    strategy:
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      matrix: { os: [macos-14], node: [18, 20], exclude: [{ os: ubuntu-latest }] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  exclude:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        # ruleid: seazone-gha-disallowed-expensive-runner
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo
+
+  include_item_key_exclude:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+          - exclude:
+              # ruleid: seazone-gha-disallowed-expensive-runner
+              os: windows-2022
+            node: 20
+    runs-on: ${{ matrix.exclude.os }}
+    steps:
+      - run: echo
+
+  matrix_obj_value_key_exclude:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        cfg:
+          - exclude:
+              # ruleid: seazone-gha-disallowed-expensive-runner
+              os: macos-14
+            node: 20
+    runs-on: ${{ matrix.cfg.exclude.os }}
+    steps:
+      - run: echo
+
+  # ruleid: seazone-gha-missing-job-timeout
+  t09_job_flow_runs_on_mapa_sem_timeout: { runs-on: { group: g, labels: [ubuntu-latest] }, steps: [{ run: echo }] }
+
+  # ruleid: seazone-gha-missing-job-timeout
+  't10_chave_job_aspas_simples_sem_timeout':
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-missing-job-timeout
+  t12_ok_chave_timeout_entre_aspas:
+    "timeout-minutes": 10
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+
+  # ruleid: seazone-gha-missing-job-timeout
+  t13_chave_runs_on_entre_aspas_sem_timeout:
+    "runs-on": ubuntu-latest
+    steps:
+      - run: echo
+
+  # ok: seazone-gha-missing-job-timeout
+  t14_ok_timeout_valor_entre_aspas:
+    timeout-minutes: "10"
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo
+
+  u16_flow_step_uses_aspas_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - { uses: "actions/upload-artifact@v4", with: { name: a, path: d } }
+
+  u17_upload_artifact_merge_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - uses: actions/upload-artifact/merge@v4
+        with:
+          name: all
+          pattern: part-*
+
+  u18_chave_steps_entre_aspas_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    "steps":
+        # ruleid: seazone-gha-artifact-missing-retention
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a
+          path: d
+
+  u19_chave_uses_entre_aspas_sem_retention:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+        # ruleid: seazone-gha-artifact-missing-retention
+      - "uses": actions/upload-artifact@v4
+        with:
+          name: a
+          path: d
+
+  u20_with_flow_chave_retention_aspas_30:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact@v4
+        # ruleid: seazone-gha-artifact-excessive-retention
+        with: { name: a, path: d, "retention-days": 30 }
+
+  u22_id_if_antes_uses_with_flow_retention_aspas_7:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - id: up
+        if: always()
+        uses: actions/upload-artifact@v4
+        # ruleid: seazone-gha-artifact-excessive-retention
+        with: { name: a, path: d, retention-days: "7" }
+
+  f06_prefixo_matrix_windows:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        v: ["-2022"]
+    # ruleid: seazone-gha-disallowed-expensive-runner
+    runs-on: windows${{ matrix.v }}
+    steps:
+      - run: echo
+
+  f08_group_dinamico_aspas:
+    timeout-minutes: 5
+    runs-on:
+      # ruleid: seazone-gha-disallowed-expensive-runner
+      group: "${{ inputs.g }}"
+    steps:
+      - run: echo
